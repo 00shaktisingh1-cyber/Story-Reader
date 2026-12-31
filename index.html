@@ -112,6 +112,20 @@
       border: 1px solid var(--border);
       background: #fff;
     }
+    .voice-hint {
+      font-size: 12px;
+      padding: 8px 10px;
+      border-radius: 8px;
+      background: #fffbeb;
+      color: #92400e;
+      border: 1px solid #fde68a;
+      margin-bottom: 10px;
+    }
+    .voice-hint.ok {
+      background: #f0fdf4;
+      color: #166534;
+      border-color: #bbf7d0;
+    }
 
     .para-card {
       background: var(--card);
@@ -119,7 +133,7 @@
       border-radius: 12px;
       padding: 13px 14px;
       margin-bottom: 12px;
-      line-height: 1.58;
+      line-height: 1.65;
       font-size: 17px;
       transition: background 0.15s, border-color 0.15s;
     }
@@ -219,30 +233,49 @@
 
 <div class="container">
   <div class="settings-panel" id="settingsPanel">
+    <div class="voice-hint" id="voiceHint">Checking voices on your device...</div>
+
+    <div class="setting-row">
+      <label for="langMode">Reading Language</label>
+      <select id="langMode">
+        <option value="auto" selected>Auto-Detect (Hindi / English)</option>
+        <option value="hi-IN">Hindi (हिंदी - hi-IN)</option>
+        <option value="en">English (Use Selected Voices Below)</option>
+      </select>
+    </div>
+
     <div class="setting-row">
       <label>
-        <span>Story Mode (Dialogue Voice Switch)</span>
+        <span>Story Mode (Dialogue Tone / Voice Switch)</span>
         <input type="checkbox" id="storyModeToggle" checked style="width:auto;" />
       </label>
     </div>
+
     <div class="setting-row">
       <label for="narratorVoice">Narrator Voice</label>
       <select id="narratorVoice"></select>
     </div>
+
     <div class="setting-row" id="dialogueVoiceRow">
       <label for="dialogueVoice">Character Dialogue Voice</label>
       <select id="dialogueVoice"></select>
     </div>
-    <div class="setting-row" style="margin-bottom:0;">
-      <label>Speed <span id="rateLabel">1.0x</span></label>
+
+    <div class="setting-row">
+      <label>Speed <span id="rateLabel">1.00x</span></label>
       <input type="range" id="rateSlider" min="0.7" max="1.5" step="0.05" value="1.0" />
+    </div>
+
+    <div style="display:flex; gap:8px; flex-wrap:wrap;">
+      <button class="btn btn-outline btn-sm" id="refreshVoicesBtn">Refresh Voices</button>
+      <button class="btn btn-sm" id="testHindiBtn">Test Hindi Voice</button>
     </div>
   </div>
 
   <div id="readerArea">
     <div class="empty">
       <h2>Upload a Book PDF</h2>
-      <p>Tap <strong>+ PDF</strong> above to load a book.<br/>Then tap any paragraph to set where the voice should <strong>Start</strong> and <strong>Finish</strong>.</p>
+      <p>Tap <strong>+ PDF</strong> above to load an English or Hindi book.<br/>Then tap any paragraph to set where the voice should <strong>Start</strong> and <strong>Finish</strong>.</p>
     </div>
   </div>
 </div>
@@ -291,21 +324,42 @@
 
   var toggleSettingsBtn = document.getElementById("toggleSettingsBtn");
   var settingsPanel = document.getElementById("settingsPanel");
+  var voiceHint = document.getElementById("voiceHint");
+  var langModeSelect = document.getElementById("langMode");
   var storyModeToggle = document.getElementById("storyModeToggle");
   var narratorSelect = document.getElementById("narratorVoice");
   var dialogueSelect = document.getElementById("dialogueVoice");
   var dialogueVoiceRow = document.getElementById("dialogueVoiceRow");
   var rateSlider = document.getElementById("rateSlider");
   var rateLabel = document.getElementById("rateLabel");
+  var refreshVoicesBtn = document.getElementById("refreshVoicesBtn");
+  var testHindiBtn = document.getElementById("testHindiBtn");
 
-  // Load Voices
+  function normLang(lang) {
+    return (lang || "").replace("_", "-").toLowerCase();
+  }
+
+  function findFirstHindiVoice() {
+    for (var i = 0; i < voices.length; i++) {
+      if (normLang(voices[i].lang).indexOf("hi") === 0) return voices[i];
+    }
+    return null;
+  }
+
   function populateVoices() {
     if (!("speechSynthesis" in window)) return;
     var all = window.speechSynthesis.getVoices() || [];
+
+    // Sort Hindi first, then English, then others
     voices = all.slice().sort(function(a, b) {
-      var aEn = a.lang.indexOf("en") === 0 ? 0 : 1;
-      var bEn = b.lang.indexOf("en") === 0 ? 0 : 1;
-      if (aEn !== bEn) return aEn - bEn;
+      function rank(v) {
+        var l = normLang(v.lang);
+        if (l.indexOf("hi") === 0) return 0;
+        if (l.indexOf("en") === 0) return 1;
+        return 2;
+      }
+      var ra = rank(a), rb = rank(b);
+      if (ra !== rb) return ra - rb;
       return a.name.localeCompare(b.name);
     });
 
@@ -314,15 +368,19 @@
     narratorSelect.innerHTML = "";
     dialogueSelect.innerHTML = "";
 
+    var hindiCount = 0;
     voices.forEach(function(v, i) {
+      if (normLang(v.lang).indexOf("hi") === 0) hindiCount++;
+
+      var label = v.name + " (" + v.lang + ")";
       var opt1 = document.createElement("option");
       opt1.value = String(i);
-      opt1.textContent = v.name + " (" + v.lang + ")";
+      opt1.textContent = label;
       narratorSelect.appendChild(opt1);
 
       var opt2 = document.createElement("option");
       opt2.value = String(i);
-      opt2.textContent = v.name + " (" + v.lang + ")";
+      opt2.textContent = label;
       dialogueSelect.appendChild(opt2);
     });
 
@@ -331,6 +389,14 @@
       dialogueSelect.value = prevDlg;
     } else if (voices.length > 1) {
       dialogueSelect.value = "1";
+    }
+
+    if (hindiCount > 0) {
+      voiceHint.className = "voice-hint ok";
+      voiceHint.textContent = "Found " + hindiCount + " Hindi voice(s) + " + voices.length + " total voices ready.";
+    } else {
+      voiceHint.className = "voice-hint";
+      voiceHint.textContent = "Safari lists " + voices.length + " voices (no Hindi voice visible yet). Download Hindi (Lekha) in iPad Settings → Accessibility → Spoken Content → Voices → Hindi, or tap Test Hindi Voice to check fallback.";
     }
   }
 
@@ -341,6 +407,26 @@
 
   toggleSettingsBtn.addEventListener("click", function() {
     settingsPanel.classList.toggle("open");
+    populateVoices();
+  });
+
+  refreshVoicesBtn.addEventListener("click", function() {
+    populateVoices();
+  });
+
+  testHindiBtn.addEventListener("click", function() {
+    window.speechSynthesis.cancel();
+    var testText = "नमस्ते, यह कहानी मोड का हिंदी परीक्षण है।";
+    var utt = new SpeechSynthesisUtterance(testText);
+    utt.lang = "hi-IN";
+    var hi = findFirstHindiVoice();
+    if (hi) {
+      utt.voice = hi;
+      utt.lang = hi.lang.replace("_", "-");
+    }
+    utt.rate = Number(rateSlider.value);
+    activeUtterance = utt;
+    window.speechSynthesis.speak(utt);
   });
 
   storyModeToggle.addEventListener("change", function() {
@@ -351,7 +437,7 @@
     rateLabel.textContent = Number(rateSlider.value).toFixed(2) + "x";
   });
 
-  // Upload & Parse PDF
+  // Upload & Parse PDF (with cMaps for Hindi / Unicode fonts)
   uploadBtn.addEventListener("click", function() {
     fileInput.click();
   });
@@ -366,7 +452,12 @@
 
     try {
       var buffer = await file.arrayBuffer();
-      var pdf = await pdfjsLib.getDocument({ data: new Uint8Array(buffer) }).promise;
+      var pdf = await pdfjsLib.getDocument({
+        data: new Uint8Array(buffer),
+        cMapUrl: "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/cmaps/",
+        cMapPacked: true
+      }).promise;
+
       var extracted = [];
       var idCounter = 0;
 
@@ -385,7 +476,7 @@
       }
 
       if (extracted.length === 0) {
-        readerArea.innerHTML = '<div class="empty"><h2>No selectable text found</h2><p>This PDF appears to be scanned page images rather than text.</p></div>';
+        readerArea.innerHTML = '<div class="empty"><h2>No selectable text found</h2><p>This PDF appears to be scanned page images rather than selectable text.</p></div>';
         playerBar.style.display = "none";
         return;
       }
@@ -614,14 +705,41 @@
 
     var seg = pendingSegments.shift();
     var utt = new SpeechSynthesisUtterance(seg.text);
-    var voiceIdx = (storyModeToggle.checked && seg.isDialogue)
-      ? Number(dialogueSelect.value)
-      : Number(narratorSelect.value);
 
-    if (voices[voiceIdx]) utt.voice = voices[voiceIdx];
+    var hasDevanagari = /[\u0900-\u097F]/.test(seg.text);
+    var mode = langModeSelect.value;
+    var useHindi = (mode === "hi-IN") || (mode === "auto" && hasDevanagari);
+
+    if (useHindi) {
+      utt.lang = "hi-IN";
+      var selIdx = (storyModeToggle.checked && seg.isDialogue)
+        ? Number(dialogueSelect.value)
+        : Number(narratorSelect.value);
+      var selVoice = voices[selIdx];
+
+      if (selVoice && normLang(selVoice.lang).indexOf("hi") === 0) {
+        utt.voice = selVoice;
+        utt.lang = selVoice.lang.replace("_", "-");
+      } else {
+        var hiVoice = findFirstHindiVoice();
+        if (hiVoice) {
+          utt.voice = hiVoice;
+          utt.lang = hiVoice.lang.replace("_", "-");
+        }
+      }
+    } else {
+      var voiceIdx = (storyModeToggle.checked && seg.isDialogue)
+        ? Number(dialogueSelect.value)
+        : Number(narratorSelect.value);
+      if (voices[voiceIdx]) {
+        utt.voice = voices[voiceIdx];
+        utt.lang = voices[voiceIdx].lang.replace("_", "-");
+      }
+    }
+
     utt.rate = Number(rateSlider.value);
     if (storyModeToggle.checked) {
-      utt.pitch = seg.isDialogue ? 1.08 : 0.97;
+      utt.pitch = seg.isDialogue ? 1.12 : 0.96;
     }
 
     utt.onend = function() {
@@ -631,7 +749,7 @@
       if (isPlaying) speakNextSegment();
     };
 
-    activeUtterance = utt; // Prevent iOS WebKit garbage collection
+    activeUtterance = utt;
     window.speechSynthesis.speak(utt);
   }
 
